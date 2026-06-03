@@ -6,6 +6,7 @@ Diagnoses issues with Hermes Agent setup.
 
 import os
 import sys
+import json
 import subprocess
 import shutil
 from pathlib import Path
@@ -2039,7 +2040,6 @@ def run_doctor(args):
         lock_file = hub_dir / "lock.json"
         if lock_file.exists():
             try:
-                import json
                 lock_data = json.loads(lock_file.read_text())
                 count = len(lock_data.get("installed", {}))
                 check_ok(f"Lock file OK ({count} hub-installed skill(s))")
@@ -2056,12 +2056,32 @@ def run_doctor(args):
 
     def _gh_authenticated() -> bool:
         """Check if gh CLI is authenticated via token file or device flow."""
+
+        def _hosts_json_reports_authenticated(stdout: str) -> bool:
+            try:
+                payload = json.loads(stdout or "{}")
+            except (TypeError, ValueError):
+                return False
+            hosts = payload.get("hosts") if isinstance(payload, dict) else None
+            if not isinstance(hosts, dict):
+                return False
+            for accounts in hosts.values():
+                if not isinstance(accounts, list):
+                    continue
+                for account in accounts:
+                    if not isinstance(account, dict):
+                        continue
+                    state = str(account.get("state", "")).lower()
+                    if state in {"success", "ok"} or account.get("authenticated") is True:
+                        return True
+            return False
+
         try:
             result = subprocess.run(
-                ["gh", "auth", "status", "--json", "authenticated"],
-                capture_output=True, timeout=10,
+                ["gh", "auth", "status", "--json", "hosts"],
+                capture_output=True, text=True, timeout=10,
             )
-            return result.returncode == 0
+            return result.returncode == 0 and _hosts_json_reports_authenticated(result.stdout)
         except (FileNotFoundError, subprocess.TimeoutExpired):
             return False
 
