@@ -861,7 +861,7 @@ class TestGitHubTokenCheck:
         monkeypatch.delenv("GITHUB_TOKEN", raising=False)
         monkeypatch.delenv("GH_TOKEN", raising=False)
 
-        # Mock gh to return success
+        # Mock gh to return the modern `gh auth status --json hosts` shape.
         import shutil
         real_which = shutil.which
         def mock_which(cmd):
@@ -871,11 +871,22 @@ class TestGitHubTokenCheck:
         call_log = []
         def mock_run(cmd, **kwargs):
             call_log.append(cmd)
-            if cmd[:2] == ["gh", "auth"]:
-                result = types.SimpleNamespace(returncode=0, stdout="", stderr="")
-            else:
-                result = types.SimpleNamespace(returncode=1, stdout="", stderr="")
-            return result
+            if cmd == ["gh", "auth", "status", "--json", "authenticated"]:
+                return types.SimpleNamespace(
+                    returncode=1,
+                    stdout="",
+                    stderr='Unknown JSON field: "authenticated"\nAvailable fields:\n  hosts\n',
+                )
+            if cmd == ["gh", "auth", "status", "--json", "hosts"]:
+                return types.SimpleNamespace(
+                    returncode=0,
+                    stdout=(
+                        '{"hosts":{"github.com":[{"state":"success",'
+                        '"active":true,"host":"github.com","login":"kwad77"}]}}'
+                    ),
+                    stderr="",
+                )
+            return types.SimpleNamespace(returncode=1, stdout="", stderr="")
 
         import subprocess
         monkeypatch.setattr(subprocess, "run", mock_run)
@@ -888,8 +899,45 @@ class TestGitHubTokenCheck:
             run_doctor(Namespace(fix=False))
         out = buf.getvalue()
 
-        assert "gh auth" in str(call_log) or any(c[0] == "gh" for c in call_log), f"gh not called: {call_log}"
+        assert any(c[:4] == ["gh", "auth", "status", "--json"] for c in call_log), f"gh not called: {call_log}"
         assert "GitHub authenticated via gh CLI" in out or "token configured" in out
+
+    def test_gh_auth_status_rejects_errored_modern_hosts_json(self, monkeypatch, tmp_path):
+        home = tmp_path / ".hermes"
+        home.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setenv("HERMES_HOME", str(home))
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        monkeypatch.delenv("GH_TOKEN", raising=False)
+
+        import shutil
+        real_which = shutil.which
+        monkeypatch.setattr(shutil, "which", lambda cmd: "/usr/local/bin/gh" if cmd == "gh" else real_which(cmd))
+
+        def mock_run(cmd, **kwargs):
+            if cmd[:3] == ["gh", "auth", "status"]:
+                return types.SimpleNamespace(
+                    returncode=1,
+                    stdout=(
+                        '{"hosts":{"github.com":[{"state":"error",'
+                        '"error":"HTTP 401: Bad credentials","active":true,'
+                        '"host":"github.com","login":"kwad77"}]}}'
+                    ),
+                    stderr="",
+                )
+            return types.SimpleNamespace(returncode=1, stdout="", stderr="")
+
+        import subprocess
+        monkeypatch.setattr(subprocess, "run", mock_run)
+
+        from hermes_cli.doctor import run_doctor
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            run_doctor(Namespace(fix=False))
+        out = buf.getvalue()
+
+        assert "No GITHUB_TOKEN" in out
+        assert "GitHub authenticated via gh CLI" not in out
 
 
 def _run_doctor_with_healthy_oauth_fallback(
