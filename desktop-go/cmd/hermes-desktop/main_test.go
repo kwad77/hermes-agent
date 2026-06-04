@@ -118,6 +118,37 @@ func TestThemePaletteSwitchesCoreSurfacesAndText(t *testing.T) {
 	}
 }
 
+func TestNamedThemesCoverEnterpriseCustomizationNeeds(t *testing.T) {
+	want := []themeName{themeDark, themeLight, themeMono, themeHighContrast}
+	if got := themeCycle(); len(got) != len(want) {
+		t.Fatalf("theme cycle length = %d, want %d: %#v", len(got), len(want), got)
+	}
+	for _, name := range want {
+		p := namedThemePalette(name)
+		if p.TextMain == p.Background || p.Panel == p.Background {
+			t.Fatalf("theme %q has unreadable/flat palette: %#v", name, p)
+		}
+		if themeLabel(name) == "" {
+			t.Fatalf("theme %q has empty user label", name)
+		}
+	}
+}
+
+func TestThemeCycleAdvancesThroughNamedThemes(t *testing.T) {
+	if got := nextTheme(themeDark); got != themeLight {
+		t.Fatalf("next dark theme = %q", got)
+	}
+	if got := nextTheme(themeLight); got != themeMono {
+		t.Fatalf("next light theme = %q", got)
+	}
+	if got := nextTheme(themeMono); got != themeHighContrast {
+		t.Fatalf("next mono theme = %q", got)
+	}
+	if got := nextTheme(themeHighContrast); got != themeDark {
+		t.Fatalf("next high contrast theme = %q", got)
+	}
+}
+
 func TestDogfoodHarnessDocumentsControlledPointClickFlow(t *testing.T) {
 	body, err := os.ReadFile("../../scripts/dogfood-desktop.sh")
 	if err != nil {

@@ -26,21 +26,21 @@ type C = layout.Context
 type D = layout.Dimensions
 
 type uiState struct {
-	mu      sync.Mutex
-	snap    hermes.Snapshot
-	loading bool
-	message string
-	refresh widget.Clickable
-	start   widget.Clickable
-	stop    widget.Clickable
-	send    widget.Clickable
-	theme   widget.Clickable
-	nav     []widget.Clickable
-	view    string
-	dark    bool
-	input   widget.Editor
-	chat    []chatMsg
-	list    layout.List
+	mu        sync.Mutex
+	snap      hermes.Snapshot
+	loading   bool
+	message   string
+	refresh   widget.Clickable
+	start     widget.Clickable
+	stop      widget.Clickable
+	send      widget.Clickable
+	theme     widget.Clickable
+	nav       []widget.Clickable
+	view      string
+	themeName themeName
+	input     widget.Editor
+	chat      []chatMsg
+	list      layout.List
 }
 
 type chatMsg struct {
@@ -50,6 +50,15 @@ type chatMsg struct {
 }
 
 var navItems = []string{"Chat", "Sessions", "Agents", "Models", "Tools", "Skills", "Memory", "Schedules", "Gateway", "Pincher", "Enterprise", "Office", "Settings"}
+
+type themeName string
+
+const (
+	themeDark         themeName = "dark"
+	themeLight        themeName = "light"
+	themeMono         themeName = "mono"
+	themeHighContrast themeName = "high-contrast"
+)
 
 type palette struct {
 	Background color.NRGBA
@@ -104,6 +113,12 @@ var (
 		TextMuted:  colorNRGBA(76, 88, 108, 255),
 		TextSubtle: colorNRGBA(106, 119, 142, 255),
 	}
+	monoPalette = palette{
+		Background: colorNRGBA(3, 3, 3, 255), Sidebar: colorNRGBA(12, 12, 12, 255), Panel: colorNRGBA(20, 20, 20, 255), Panel2: colorNRGBA(31, 31, 31, 255), Panel3: colorNRGBA(46, 46, 46, 255), Stroke: colorNRGBA(84, 84, 84, 255), Gold: colorNRGBA(240, 240, 240, 255), Coral: colorNRGBA(188, 188, 188, 255), Blue: colorNRGBA(220, 220, 220, 255), Violet: colorNRGBA(205, 205, 205, 255), Green: colorNRGBA(210, 210, 210, 255), Red: colorNRGBA(180, 180, 180, 255), TextMain: colorNRGBA(250, 250, 250, 255), TextMuted: colorNRGBA(196, 196, 196, 255), TextSubtle: colorNRGBA(150, 150, 150, 255),
+	}
+	highContrastPalette = palette{
+		Background: colorNRGBA(0, 0, 0, 255), Sidebar: colorNRGBA(0, 0, 0, 255), Panel: colorNRGBA(8, 8, 8, 255), Panel2: colorNRGBA(18, 18, 18, 255), Panel3: colorNRGBA(32, 32, 32, 255), Stroke: colorNRGBA(255, 255, 255, 255), Gold: colorNRGBA(255, 255, 0, 255), Coral: colorNRGBA(255, 80, 80, 255), Blue: colorNRGBA(0, 180, 255, 255), Violet: colorNRGBA(190, 140, 255, 255), Green: colorNRGBA(0, 255, 120, 255), Red: colorNRGBA(255, 64, 64, 255), TextMain: colorNRGBA(255, 255, 255, 255), TextMuted: colorNRGBA(235, 235, 235, 255), TextSubtle: colorNRGBA(210, 210, 210, 255),
+	}
 
 	bg         = darkPalette.Background
 	sidebarBg  = darkPalette.Sidebar
@@ -128,13 +143,53 @@ func colorNRGBA(r, g, b, a uint8) color.NRGBA {
 
 func themePalette(dark bool) palette {
 	if dark {
-		return darkPalette
+		return namedThemePalette(themeDark)
 	}
-	return lightPalette
+	return namedThemePalette(themeLight)
 }
 
-func applyThemePalette(dark bool) {
-	p := themePalette(dark)
+func themeCycle() []themeName {
+	return []themeName{themeDark, themeLight, themeMono, themeHighContrast}
+}
+
+func namedThemePalette(name themeName) palette {
+	switch name {
+	case themeLight:
+		return lightPalette
+	case themeMono:
+		return monoPalette
+	case themeHighContrast:
+		return highContrastPalette
+	default:
+		return darkPalette
+	}
+}
+
+func nextTheme(current themeName) themeName {
+	cycle := themeCycle()
+	for i, name := range cycle {
+		if current == name {
+			return cycle[(i+1)%len(cycle)]
+		}
+	}
+	return themeDark
+}
+
+func themeLabel(name themeName) string {
+	switch name {
+	case themeLight:
+		return "Light mode"
+	case themeMono:
+		return "Mono mode"
+	case themeHighContrast:
+		return "High contrast"
+	default:
+		return "Dark mode"
+	}
+}
+
+func applyNamedTheme(name themeName) {
+	p := namedThemePalette(name)
 	bg = p.Background
 	sidebarBg = p.Sidebar
 	panelBg = p.Panel
@@ -152,8 +207,16 @@ func applyThemePalette(dark bool) {
 	textSubtle = p.TextSubtle
 }
 
-func applyTheme(dark bool) {
-	applyThemePalette(dark)
+func applyThemePalette(dark bool) {
+	if dark {
+		applyNamedTheme(themeDark)
+		return
+	}
+	applyNamedTheme(themeLight)
+}
+
+func applyTheme(name themeName) {
+	applyNamedTheme(name)
 }
 
 func main() {
@@ -170,7 +233,7 @@ func main() {
 func run(w *app.Window) error {
 	th := material.NewTheme()
 	var ops op.Ops
-	state := &uiState{list: layout.List{Axis: layout.Vertical}, nav: make([]widget.Clickable, len(navItems)), view: "Chat", dark: true, chat: defaultChat()}
+	state := &uiState{list: layout.List{Axis: layout.Vertical}, nav: make([]widget.Clickable, len(navItems)), view: "Chat", themeName: themeDark, chat: defaultChat()}
 	state.input.SingleLine = true
 	state.input.SetText("Ask Hermes to inspect a repo, lease tools, run tests, or explain context savings…")
 	refreshAsync(w, state)
@@ -208,8 +271,8 @@ func handleClicks(gtx C, w *app.Window, s *uiState) {
 	}
 	for s.theme.Clicked(gtx) {
 		s.mu.Lock()
-		s.dark = !s.dark
-		s.message = currentThemeLabel(s.dark)
+		s.themeName = nextTheme(s.themeName)
+		s.message = themeLabel(s.themeName)
 		s.mu.Unlock()
 		w.Invalidate()
 	}
@@ -321,14 +384,17 @@ func draw(gtx C, th *material.Theme, s *uiState) D {
 	loading := s.loading
 	message := s.message
 	view := s.view
-	darkMode := s.dark
+	activeTheme := s.themeName
+	if activeTheme == "" {
+		activeTheme = themeDark
+	}
 	if view == "" {
 		view = "Chat"
 	}
 	s.mu.Unlock()
 
-	applyTheme(darkMode)
-	paint.Fill(gtx.Ops, themeBackground(darkMode))
+	applyTheme(activeTheme)
+	paint.Fill(gtx.Ops, namedThemePalette(activeTheme).Background)
 	return layout.UniformInset(unit.Dp(22)).Layout(gtx, func(gtx C) D {
 		return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
 			layout.Rigid(func(gtx C) D {
@@ -435,7 +501,7 @@ func topbar(gtx C, th *material.Theme, s *uiState, snap hermes.Snapshot, loading
 				}),
 				layout.Rigid(func(gtx C) D { return statusCapsule(gtx, th, gatewayLabel(snap), gatewayColor(snap)) }),
 				layout.Rigid(layout.Spacer{Width: unit.Dp(10)}.Layout),
-				layout.Rigid(func(gtx C) D { return button(gtx, th, &s.theme, currentThemeLabel(s.dark), violet) }),
+				layout.Rigid(func(gtx C) D { return button(gtx, th, &s.theme, themeLabel(s.themeName), violet) }),
 				layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
 				layout.Rigid(func(gtx C) D { return button(gtx, th, &s.refresh, "Refresh", blue) }),
 				layout.Rigid(layout.Spacer{Width: unit.Dp(8)}.Layout),
