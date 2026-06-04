@@ -133,6 +133,10 @@ func TestDogfoodHarnessDocumentsControlledPointClickFlow(t *testing.T) {
 		"step-03-chat-typed.png",
 		"step-04-send-result.png",
 		"hermes dashboard --status",
+		"report.json",
+		"write_report",
+		"\"status\":\"pass\"",
+		"chat_send_result",
 	}
 	for _, token := range want {
 		if !strings.Contains(text, token) {
