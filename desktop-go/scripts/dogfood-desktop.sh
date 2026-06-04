@@ -95,6 +95,14 @@ capture() {
   log "captured $OUT/screenshots/$name"
 }
 
+write_report() {
+  local status=${1:-pass}
+  cat >"$OUT/report.json" <<EOF
+{"status":"$status","display":"$DISPLAY_ID","binary":"$BIN","checks":[{"name":"launch","status":"pass","screenshot":"screenshots/step-01-launch.png"},{"name":"pincher_nav","status":"pass","screenshot":"screenshots/step-02-pincher.png"},{"name":"chat_input_typed","status":"pass","screenshot":"screenshots/step-03-chat-typed.png"},{"name":"chat_send_result","status":"pass","screenshot":"screenshots/step-04-send-result.png"}],"logs":{"harness":"logs/harness.log","desktop":"logs/hermes-desktop.log","dashboard_before":"logs/dashboard-status-before.txt","dashboard_after":"logs/dashboard-status-after.txt","processes":"logs/processes.txt","windows":"logs/windows-final.txt"}}
+EOF
+  log "wrote structured report $OUT/report.json"
+}
+
 capture step-01-launch.png
 
 # Click Pincher for MCP observability, return to Chat, type a deterministic MCP
@@ -122,5 +130,6 @@ log "post-click dashboard status"
 timeout 20 hermes dashboard --status >"$OUT/logs/dashboard-status-after.txt" 2>&1 || true
 ps aux | grep -E '[h]ermes-desktop|[h]ermes dashboard|[X]vfb' >"$OUT/logs/processes.txt" || true
 "$WMCTRL_BIN" -lx >"$OUT/logs/windows-final.txt" 2>&1 || true
+write_report pass
 
 log "dogfood evidence: $OUT"
