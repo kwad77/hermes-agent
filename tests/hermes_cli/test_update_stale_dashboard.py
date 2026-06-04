@@ -171,6 +171,25 @@ class TestFindStaleDashboardPids:
         assert 99999 not in pids
         assert 12345 in pids
 
+    def test_dashboard_management_commands_are_not_servers(self):
+        """Short-lived dashboard management commands may be wrapped by
+        timeout/shell harnesses; they must not be reported as dashboard servers
+        or `hermes dashboard --status` reports itself and `--stop` can kill the
+        test harness that invoked it.
+        """
+        with patch("subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(
+                returncode=0,
+                stdout="\n".join([
+                    _ps_line(11111, "timeout 20 hermes dashboard --status"),
+                    _ps_line(22222, "bash -lc hermes dashboard --stop"),
+                    _ps_line(12345, "hermes dashboard --port 9119 --no-open"),
+                ]) + "\n",
+                stderr="",
+            )
+            pids = _find_stale_dashboard_pids()
+        assert pids == [12345]
+
     def test_invalid_pid_lines_skipped(self):
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = MagicMock(
