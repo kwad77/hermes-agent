@@ -6739,6 +6739,14 @@ def _find_stale_dashboard_pids() -> list[int]:
                     except ValueError:
                         continue
                     command = parts[1]
+                    # `hermes dashboard --status` and `--stop` are short-lived
+                    # management commands, not dashboard server processes.  They
+                    # can also appear inside wrappers such as `timeout 20 hermes
+                    # dashboard --status`; treating them as stale dashboard
+                    # servers makes the status command report itself and lets the
+                    # stop command kill unrelated harness processes.
+                    if "--status" in command or "--stop" in command:
+                        continue
                     if any(p in command for p in patterns) and pid != self_pid:
                         dashboard_pids.append(pid)
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
@@ -12997,6 +13005,11 @@ Examples:
         nargs="*",
         default=[],
         help="Environment variables for stdio servers (KEY=VALUE)",
+    )
+    mcp_add_p.add_argument(
+        "--compress",
+        choices=["low", "medium", "high", "max"],
+        help="Wrap the server with Atlassian mcp-compressor at the selected compression level",
     )
 
     mcp_rm_p = mcp_sub.add_parser("remove", aliases=["rm"], help="Remove an MCP server")

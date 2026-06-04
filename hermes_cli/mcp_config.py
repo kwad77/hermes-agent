@@ -30,6 +30,7 @@ from tools.mcp_tool import _ENV_VAR_PATTERN
 logger = logging.getLogger(__name__)
 
 _ENV_VAR_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_MCP_COMPRESSION_LEVELS = {"low", "medium", "high", "max"}
 
 
 _MCP_PRESETS: Dict[str, Dict[str, Any]] = {
@@ -126,6 +127,75 @@ def _parse_env_assignments(raw_env: Optional[List[str]]) -> Dict[str, str]:
             raise ValueError(f"Invalid --env variable name '{key}'")
         parsed[key] = value
     return parsed
+
+
+def _apply_mcp_compression(name: str, server_config: Dict[str, Any], level: Optional[str]) -> None:
+    """Rewrite an MCP server config to run through Atlassian's mcp-compressor.
+
+    The original backend transport is retained under ``compression.backend`` for
+    auditability while the runnable config becomes a stdio ``uvx
+    mcp-compressor`` proxy.  This preserves normal Hermes MCP startup while
+    reducing the tool surface that downstream clients see.
+    """
+    if not level:
+        return
+
+    compression_level = str(level).strip().lower()
+    if compression_level not in _MCP_COMPRESSION_LEVELS:
+        allowed = ", ".join(sorted(_MCP_COMPRESSION_LEVELS))
+        raise ValueError(
+            f"Unknown MCP compression level: {level!r} (expected one of: {allowed})"
+        )
+
+    if "url" in server_config:
+        backend: Dict[str, Any] = {"url": server_config["url"]}
+        for key in ("headers", "auth", "oauth", "transport", "ssl_verify", "connect_timeout", "timeout"):
+            if key in server_config:
+                backend[key] = server_config[key]
+        if any(key in server_config for key in ("headers", "auth", "oauth")):
+            raise ValueError(
+                "--compress for authenticated HTTP MCP servers is not supported yet; "
+                "use an OAuth-capable mcp-compressor config manually"
+            )
+        wrapper_args = [
+            "mcp-compressor",
+            "-c",
+            compression_level,
+            "--server-name",
+            name,
+            "--",
+            server_config["url"],
+        ]
+        server_config.clear()
+        server_config["command"] = "uvx"
+        server_config["args"] = wrapper_args
+    else:
+        backend = {"command": server_config["command"]}
+        if server_config.get("args"):
+            backend["args"] = list(server_config.get("args") or [])
+        if server_config.get("env"):
+            backend["env"] = dict(server_config.get("env") or {})
+        wrapper_args = [
+            "mcp-compressor",
+            "-c",
+            compression_level,
+            "--server-name",
+            name,
+            "--",
+            backend["command"],
+            *backend.get("args", []),
+        ]
+        server_config.clear()
+        server_config["command"] = "uvx"
+        server_config["args"] = wrapper_args
+        if "env" in backend:
+            server_config["env"] = dict(backend["env"])
+
+    server_config["compression"] = {
+        "enabled": True,
+        "level": compression_level,
+        "backend": backend,
+    }
 
 
 def _apply_mcp_preset(
@@ -235,6 +305,7 @@ def cmd_mcp_add(args):
     auth_type = getattr(args, "auth", None)
     preset_name = getattr(args, "preset", None)
     raw_env = getattr(args, "env", None)
+    compression_level = getattr(args, "compress", None)
 
     server_config: Dict[str, Any] = {}
     try:
@@ -332,6 +403,17 @@ def cmd_mcp_add(args):
                     server_config["headers"] = {
                         "Authorization": f"Bearer ${{{env_key}}}"
                     }
+
+    # ── Optional MCP tool compression ─────────────────────────────────
+
+    try:
+        _apply_mcp_compression(name, server_config, compression_level)
+    except ValueError as exc:
+        _error(str(exc))
+        return
+
+    if compression_level:
+        _info(f"MCP tool compression: {str(compression_level).strip().lower()} via mcp-compressor")
 
     # ── Discovery: connect and list tools ─────────────────────────────
 

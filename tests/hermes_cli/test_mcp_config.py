@@ -48,6 +48,7 @@ def _make_args(**kwargs):
         "auth": None,
         "preset": None,
         "env": None,
+        "compress": None,
         "mcp_action": None,
     }
     defaults.update(kwargs)
@@ -409,6 +410,126 @@ class TestMcpAdd:
         cmd_mcp_add(_make_args(name="foo", preset="nonexistent"))
         out = capsys.readouterr().out
         assert "Unknown MCP preset" in out
+
+    def test_add_stdio_server_with_compression_wraps_backend(self, tmp_path, capsys, monkeypatch):
+        """--compress stores an mcp-compressor proxy around stdio backends."""
+        fake_tools = [FakeTool("invoke_tool", "Invoke compressed backend tool")]
+        probed_configs = []
+
+        def mock_probe(name, config, **kw):
+            probed_configs.append(config.copy())
+            return [(t.name, t.description) for t in fake_tools]
+
+        monkeypatch.setattr(
+            "hermes_cli.mcp_config._probe_single_server", mock_probe
+        )
+        monkeypatch.setattr("builtins.input", lambda _: "")
+
+        from hermes_cli.mcp_config import cmd_mcp_add
+        from hermes_cli.config import read_raw_config
+
+        cmd_mcp_add(_make_args(
+            name="github",
+            mcp_command="npx",
+            args=["@modelcontextprotocol/server-github"],
+            env=["GITHUB_TOKEN=secret"],
+            compress="medium",
+        ))
+        out = capsys.readouterr().out
+        assert "compression: medium" in out
+
+        expected = {
+            "command": "uvx",
+            "args": [
+                "mcp-compressor",
+                "-c",
+                "medium",
+                "--server-name",
+                "github",
+                "--",
+                "npx",
+                "@modelcontextprotocol/server-github",
+            ],
+            "env": {"GITHUB_TOKEN": "secret"},
+            "compression": {
+                "enabled": True,
+                "level": "medium",
+                "backend": {
+                    "command": "npx",
+                    "args": ["@modelcontextprotocol/server-github"],
+                    "env": {"GITHUB_TOKEN": "secret"},
+                },
+            },
+        }
+        assert probed_configs == [expected]
+
+        config = read_raw_config()
+        srv = config["mcp_servers"]["github"]
+        assert srv["command"] == "uvx"
+        assert srv["args"] == expected["args"]
+        assert srv["compression"]["backend"]["command"] == "npx"
+
+    def test_add_http_server_with_compression_wraps_url_backend(self, tmp_path, capsys, monkeypatch):
+        """--compress also supports streamable HTTP MCP backends."""
+        fake_tools = [FakeTool("list_tools", "List compressed backend tools")]
+        probed_configs = []
+
+        def mock_probe(name, config, **kw):
+            probed_configs.append(config.copy())
+            return [(t.name, t.description) for t in fake_tools]
+
+        monkeypatch.setattr(
+            "hermes_cli.mcp_config._probe_single_server", mock_probe
+        )
+        # no auth, then accept all compressed wrapper tools
+        inputs = iter(["n", ""])
+        monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+
+        from hermes_cli.mcp_config import cmd_mcp_add
+        from hermes_cli.config import read_raw_config
+
+        cmd_mcp_add(_make_args(
+            name="atlassian",
+            url="https://mcp.atlassian.com/v1/mcp",
+            compress="high",
+        ))
+        out = capsys.readouterr().out
+        assert "compression: high" in out
+
+        expected_args = [
+            "mcp-compressor",
+            "-c",
+            "high",
+            "--server-name",
+            "atlassian",
+            "--",
+            "https://mcp.atlassian.com/v1/mcp",
+        ]
+        assert probed_configs[0]["command"] == "uvx"
+        assert probed_configs[0]["args"] == expected_args
+        assert "url" not in probed_configs[0]
+
+        srv = read_raw_config()["mcp_servers"]["atlassian"]
+        assert srv["command"] == "uvx"
+        assert srv["args"] == expected_args
+        assert srv["compression"] == {
+            "enabled": True,
+            "level": "high",
+            "backend": {"url": "https://mcp.atlassian.com/v1/mcp"},
+        }
+
+    def test_add_rejects_unknown_compression_level(self, capsys):
+        """Compression levels are explicit to match mcp-compressor's contract."""
+        from hermes_cli.mcp_config import cmd_mcp_add
+
+        cmd_mcp_add(_make_args(
+            name="github",
+            mcp_command="npx",
+            args=["@mcp/github"],
+            compress="turbo",
+        ))
+        out = capsys.readouterr().out
+        assert "Unknown MCP compression level" in out
 
 
 # ---------------------------------------------------------------------------
