@@ -51,23 +51,110 @@ type chatMsg struct {
 
 var navItems = []string{"Chat", "Sessions", "Agents", "Models", "Tools", "Skills", "Memory", "Schedules", "Gateway", "Pincher", "Enterprise", "Office", "Settings"}
 
+type palette struct {
+	Background color.NRGBA
+	Sidebar    color.NRGBA
+	Panel      color.NRGBA
+	Panel2     color.NRGBA
+	Panel3     color.NRGBA
+	Stroke     color.NRGBA
+	Gold       color.NRGBA
+	Coral      color.NRGBA
+	Blue       color.NRGBA
+	Violet     color.NRGBA
+	Green      color.NRGBA
+	Red        color.NRGBA
+	TextMain   color.NRGBA
+	TextMuted  color.NRGBA
+	TextSubtle color.NRGBA
+}
+
 var (
-	bg         = color.NRGBA{R: 6, G: 8, B: 13, A: 255}
-	sidebarBg  = color.NRGBA{R: 8, G: 11, B: 19, A: 255}
-	panelBg    = color.NRGBA{R: 12, G: 16, B: 27, A: 255}
-	panelBg2   = color.NRGBA{R: 17, G: 24, B: 40, A: 255}
-	panelBg3   = color.NRGBA{R: 25, G: 33, B: 52, A: 255}
-	stroke     = color.NRGBA{R: 64, G: 74, B: 104, A: 255}
-	gold       = color.NRGBA{R: 255, G: 216, B: 125, A: 255}
-	coral      = color.NRGBA{R: 255, G: 99, B: 99, A: 255}
-	blue       = color.NRGBA{R: 85, G: 179, B: 255, A: 255}
-	violet     = color.NRGBA{R: 129, G: 120, B: 255, A: 255}
-	green      = color.NRGBA{R: 95, G: 201, B: 146, A: 255}
-	red        = color.NRGBA{R: 251, G: 113, B: 133, A: 255}
-	textMain   = color.NRGBA{R: 249, G: 250, B: 255, A: 255}
-	textMuted  = color.NRGBA{R: 183, G: 194, B: 215, A: 255}
-	textSubtle = color.NRGBA{R: 114, G: 126, B: 151, A: 255}
+	darkPalette = palette{
+		Background: colorNRGBA(6, 8, 13, 255),
+		Sidebar:    colorNRGBA(8, 11, 19, 255),
+		Panel:      colorNRGBA(12, 16, 27, 255),
+		Panel2:     colorNRGBA(17, 24, 40, 255),
+		Panel3:     colorNRGBA(25, 33, 52, 255),
+		Stroke:     colorNRGBA(64, 74, 104, 255),
+		Gold:       colorNRGBA(255, 216, 125, 255),
+		Coral:      colorNRGBA(255, 99, 99, 255),
+		Blue:       colorNRGBA(85, 179, 255, 255),
+		Violet:     colorNRGBA(129, 120, 255, 255),
+		Green:      colorNRGBA(95, 201, 146, 255),
+		Red:        colorNRGBA(251, 113, 133, 255),
+		TextMain:   colorNRGBA(249, 250, 255, 255),
+		TextMuted:  colorNRGBA(183, 194, 215, 255),
+		TextSubtle: colorNRGBA(114, 126, 151, 255),
+	}
+	lightPalette = palette{
+		Background: colorNRGBA(239, 242, 247, 255),
+		Sidebar:    colorNRGBA(255, 255, 255, 255),
+		Panel:      colorNRGBA(255, 255, 255, 255),
+		Panel2:     colorNRGBA(246, 248, 252, 255),
+		Panel3:     colorNRGBA(231, 236, 245, 255),
+		Stroke:     colorNRGBA(198, 206, 220, 255),
+		Gold:       colorNRGBA(178, 119, 0, 255),
+		Coral:      colorNRGBA(210, 69, 69, 255),
+		Blue:       colorNRGBA(21, 101, 192, 255),
+		Violet:     colorNRGBA(86, 70, 190, 255),
+		Green:      colorNRGBA(35, 128, 84, 255),
+		Red:        colorNRGBA(190, 45, 70, 255),
+		TextMain:   colorNRGBA(24, 31, 42, 255),
+		TextMuted:  colorNRGBA(76, 88, 108, 255),
+		TextSubtle: colorNRGBA(106, 119, 142, 255),
+	}
+
+	bg         = darkPalette.Background
+	sidebarBg  = darkPalette.Sidebar
+	panelBg    = darkPalette.Panel
+	panelBg2   = darkPalette.Panel2
+	panelBg3   = darkPalette.Panel3
+	stroke     = darkPalette.Stroke
+	gold       = darkPalette.Gold
+	coral      = darkPalette.Coral
+	blue       = darkPalette.Blue
+	violet     = darkPalette.Violet
+	green      = darkPalette.Green
+	red        = darkPalette.Red
+	textMain   = darkPalette.TextMain
+	textMuted  = darkPalette.TextMuted
+	textSubtle = darkPalette.TextSubtle
 )
+
+func colorNRGBA(r, g, b, a uint8) color.NRGBA {
+	return color.NRGBA{R: r, G: g, B: b, A: a}
+}
+
+func themePalette(dark bool) palette {
+	if dark {
+		return darkPalette
+	}
+	return lightPalette
+}
+
+func applyThemePalette(dark bool) {
+	p := themePalette(dark)
+	bg = p.Background
+	sidebarBg = p.Sidebar
+	panelBg = p.Panel
+	panelBg2 = p.Panel2
+	panelBg3 = p.Panel3
+	stroke = p.Stroke
+	gold = p.Gold
+	coral = p.Coral
+	blue = p.Blue
+	violet = p.Violet
+	green = p.Green
+	red = p.Red
+	textMain = p.TextMain
+	textMuted = p.TextMuted
+	textSubtle = p.TextSubtle
+}
+
+func applyTheme(dark bool) {
+	applyThemePalette(dark)
+}
 
 func main() {
 	go func() {
@@ -240,6 +327,7 @@ func draw(gtx C, th *material.Theme, s *uiState) D {
 	}
 	s.mu.Unlock()
 
+	applyTheme(darkMode)
 	paint.Fill(gtx.Ops, themeBackground(darkMode))
 	return layout.UniformInset(unit.Dp(22)).Layout(gtx, func(gtx C) D {
 		return layout.Flex{Axis: layout.Horizontal}.Layout(gtx,
@@ -377,10 +465,7 @@ func currentThemeLabel(dark bool) string {
 }
 
 func themeBackground(dark bool) color.NRGBA {
-	if dark {
-		return bg
-	}
-	return color.NRGBA{R: 239, G: 242, B: 247, A: 255}
+	return themePalette(dark).Background
 }
 
 func contentSurface(gtx C, th *material.Theme, s *uiState, snap hermes.Snapshot, view string) D {
