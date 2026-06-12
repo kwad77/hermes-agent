@@ -117,8 +117,8 @@ class TestCapabilityGatedRegistration:
 
 
 class TestConfigFilterStillApplies:
-    """Per-server config flags ``tools.resources: false`` / ``tools.prompts: false``
-    must continue to override even when the server DOES advertise the capability."""
+    """Per-server config flags ``tools.resources`` / ``tools.prompts`` must
+    continue to override advertised capability defaults."""
 
     def test_config_disables_resources_even_when_advertised(self):
         from tools.mcp_tool import _select_utility_schemas
@@ -143,6 +143,35 @@ class TestConfigFilterStillApplies:
             "full-but-filtered",
             server,
             {"tools": {"prompts": False}},
+        )
+        assert _handler_keys(selected) == {"list_resources", "read_resource"}
+
+    def test_compressed_server_defaults_to_no_utility_schemas(self):
+        from tools.mcp_tool import _select_utility_schemas
+
+        server = _make_fake_server(
+            initialize_result=_make_init_result(resources=True, prompts=True)
+        )
+        selected = _select_utility_schemas(
+            "compressed",
+            server,
+            {"compression": {"enabled": True}},
+        )
+        assert _handler_keys(selected) == set()
+
+    def test_compressed_server_can_opt_back_into_utility_schemas(self):
+        from tools.mcp_tool import _select_utility_schemas
+
+        server = _make_fake_server(
+            initialize_result=_make_init_result(resources=True, prompts=True)
+        )
+        selected = _select_utility_schemas(
+            "compressed-with-resources",
+            server,
+            {
+                "compression": {"enabled": True},
+                "tools": {"resources": True},
+            },
         )
         assert _handler_keys(selected) == {"list_resources", "read_resource"}
 

@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "hermes": {
+      "command": "/home/kwad77/.local/bin/hermes",
+      "args": ["mcp", "serve", "--accept-hooks"]
+    },
+    "pincher": {
+      "command": "/home/kwad77/.local/bin/pincher",
+      "args": ["supervised"],
+      "env": {
+        "PINCHER_SUPERVISED_INNER_BINARY": "/home/kwad77/pincher/pincher"
+      }
+    }
+  }
+}

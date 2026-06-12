@@ -3,12 +3,13 @@ set -euo pipefail
 
 # Reusable point-click dogfood harness for the Gio Hermes Desktop prototype.
 # It launches the real binary in a controlled Xvfb :77 session, clicks through
-# Pincher navigation plus chat input/send, and saves screenshots/logs under
-# dogfood-output without mutating the user's IDE profiles.
+# Pincher navigation plus chat input/send, and saves screenshots/logs outside
+# the repository by default so dogfood runs do not dirty the working tree.
 
 REPO_ROOT=${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}
 DESKTOP=${DESKTOP:-$REPO_ROOT/desktop-go}
-OUT=${OUT:-$REPO_ROOT/dogfood-output/hermes-desktop-go-$(date +%Y%m%d-%H%M%S)}
+DOGFOOD_OUTPUT_ROOT=${HERMES_DOGFOOD_OUTPUT_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/hermes/dogfood}
+OUT=${OUT:-$DOGFOOD_OUTPUT_ROOT/hermes-desktop-go-$(date +%Y%m%d-%H%M%S)}
 DISPLAY_ID=${DISPLAY_ID:-:77}
 XROOT=${XROOT:-$HOME/tools/xvfb-root}
 GUIROOT=${GUIROOT:-$HOME/tools/gui-dev-root}
@@ -16,10 +17,25 @@ BIN=${BIN:-$DESKTOP/bin/hermes-desktop}
 
 mkdir -p "$OUT/logs" "$OUT/screenshots" "$OUT/runtime"
 chmod 700 "$OUT/runtime"
+: >"$OUT/checks.jsonl"
 
 log() { printf '[dogfood] %s\n' "$*" | tee -a "$OUT/logs/harness.log"; }
 run_logged() { log "$*"; "$@" 2>&1 | tee -a "$OUT/logs/harness.log"; }
 need() { command -v "$1" >/dev/null 2>&1 || { log "missing command: $1"; exit 127; }; }
+record_check() {
+  local name=$1 status=$2 screenshot=${3:-} note=${4:-}
+  python3 - "$OUT/checks.jsonl" "$name" "$status" "$screenshot" "$note" <<'PY'
+import json, sys
+path, name, status, screenshot, note = sys.argv[1:]
+row = {"name": name, "status": status}
+if screenshot:
+    row["screenshot"] = screenshot
+if note:
+    row["note"] = note
+with open(path, "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(row, separators=(",", ":")) + "\n")
+PY
+}
 
 need timeout
 need hermes
@@ -95,21 +111,64 @@ capture() {
   log "captured $OUT/screenshots/$name"
 }
 
+capture_check() {
+  local check=$1 file=$2 note=${3:-}
+  if capture "$file" && [[ -s "$OUT/screenshots/$file" ]]; then
+    record_check "$check" pass "screenshots/$file" "$note"
+  else
+    record_check "$check" fail "screenshots/$file" "screenshot capture failed or produced an empty file"
+    return 1
+  fi
+}
+
 write_report() {
-  local status=${1:-pass}
-  cat >"$OUT/report.json" <<EOF
-{"status":"$status","display":"$DISPLAY_ID","binary":"$BIN","checks":[{"name":"launch","status":"pass","screenshot":"screenshots/step-01-launch.png"},{"name":"pincher_nav","status":"pass","screenshot":"screenshots/step-02-pincher.png"},{"name":"chat_input_typed","status":"pass","screenshot":"screenshots/step-03-chat-typed.png"},{"name":"chat_send_result","status":"pass","screenshot":"screenshots/step-04-send-result.png"}],"logs":{"harness":"logs/harness.log","desktop":"logs/hermes-desktop.log","dashboard_before":"logs/dashboard-status-before.txt","dashboard_after":"logs/dashboard-status-after.txt","processes":"logs/processes.txt","windows":"logs/windows-final.txt"}}
-EOF
+  local requested_status=${1:-auto}
+  python3 - "$OUT" "$DISPLAY_ID" "$BIN" "$requested_status" <<'PY'
+import json, pathlib, sys
+out = pathlib.Path(sys.argv[1])
+display, binary, requested = sys.argv[2:5]
+checks = []
+checks_file = out / "checks.jsonl"
+if checks_file.exists():
+    for line in checks_file.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            checks.append(json.loads(line))
+if requested == "auto":
+    statuses = {c.get("status") for c in checks}
+    status = "fail" if "fail" in statuses else "blocked" if "blocked" in statuses else "pass"
+else:
+    status = requested
+report = {
+    "status": status,
+    "display": display,
+    "binary": binary,
+    "checks": checks,
+    "artifacts": {
+        "screenshots_dir": "screenshots",
+        "checks_jsonl": "checks.jsonl",
+    },
+    "logs": {
+        "harness": "logs/harness.log",
+        "desktop": "logs/hermes-desktop.log",
+        "dashboard_before": "logs/dashboard-status-before.txt",
+        "dashboard_after": "logs/dashboard-status-after.txt",
+        "processes": "logs/processes.txt",
+        "windows": "logs/windows-final.txt",
+        "xvfb": "logs/xvfb.log",
+    },
+}
+(out / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+PY
   log "wrote structured report $OUT/report.json"
 }
 
-capture step-01-launch.png
+capture_check launch step-01-launch.png "app window launched under controlled display"
 
 # Click Pincher for MCP observability, return to Chat, type a deterministic MCP
 # compression prompt, click Send, then capture each state for visual verification.
 "$XDOTOOL_BIN" mousemove 58 626 click 1
 sleep 0.8
-capture step-02-pincher.png
+capture_check pincher_nav step-02-pincher.png "clicked Pincher/MCP observability navigation"
 
 "$XDOTOOL_BIN" mousemove 58 256 click 1
 sleep 0.5
@@ -120,16 +179,16 @@ fi
 "$XDOTOOL_BIN" key ctrl+a
 "$XDOTOOL_BIN" type --delay 20 'what is the pincher mcp compression status?'
 sleep 0.5
-capture step-03-chat-typed.png
+capture_check chat_input_typed step-03-chat-typed.png "typed deterministic compression-status prompt before sending"
 
 "$XDOTOOL_BIN" mousemove 988 876 click 1
 sleep 1
-capture step-04-send-result.png
+capture_check chat_send_result step-04-send-result.png "clicked Send and captured resulting UI state"
 
 log "post-click dashboard status"
 timeout 20 hermes dashboard --status >"$OUT/logs/dashboard-status-after.txt" 2>&1 || true
 ps aux | grep -E '[h]ermes-desktop|[h]ermes dashboard|[X]vfb' >"$OUT/logs/processes.txt" || true
 "$WMCTRL_BIN" -lx >"$OUT/logs/windows-final.txt" 2>&1 || true
-write_report pass
+write_report auto
 
 log "dogfood evidence: $OUT"

@@ -82,3 +82,8 @@ models-dev-upstream/
 hermes_cli/tui_dist/*
 hermes_cli/scripts/
 docs/superpowers/*
+
+# Local dogfood/evidence artifacts should live outside the repo by default
+# (see HERMES_DOGFOOD_OUTPUT_DIR in desktop-go/scripts/dogfood-desktop.sh),
+# but ignore this path to keep accidental legacy runs from dirtying status.
+dogfood-output/
