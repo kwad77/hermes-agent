@@ -3419,8 +3419,11 @@ def _forget_mcp_tool_server(tool_name: str) -> None:
 def _select_utility_schemas(server_name: str, server: MCPServerTask, config: dict) -> List[dict]:
     """Select utility schemas based on config and server capabilities."""
     tools_filter = config.get("tools") or {}
-    resources_enabled = _parse_boolish(tools_filter.get("resources"), default=True)
-    prompts_enabled = _parse_boolish(tools_filter.get("prompts"), default=True)
+    compression_cfg = config.get("compression") or {}
+    compression_enabled = _parse_boolish(compression_cfg.get("enabled"), default=False)
+    utility_default = False if compression_enabled else True
+    resources_enabled = _parse_boolish(tools_filter.get("resources"), default=utility_default)
+    prompts_enabled = _parse_boolish(tools_filter.get("prompts"), default=utility_default)
 
     # ``initialize_result.capabilities`` is the source of truth: its sub-objects
     # (``resources``, ``prompts``) are non-None iff the server advertises that

@@ -1,0 +1,5 @@
+name: local-command
+version: 1.0.0
+description: "Local command-backed image generation backend. Runs a configured local CLI/script and returns the image file it writes."
+author: NousResearch
+kind: backend

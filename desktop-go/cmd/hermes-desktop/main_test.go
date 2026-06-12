@@ -166,7 +166,10 @@ func TestDogfoodHarnessDocumentsControlledPointClickFlow(t *testing.T) {
 		"hermes dashboard --status",
 		"report.json",
 		"write_report",
-		"\"status\":\"pass\"",
+		"checks.jsonl",
+		"HERMES_DOGFOOD_OUTPUT_DIR",
+		"${XDG_CACHE_HOME:-$HOME/.cache}/hermes/dogfood",
+		"\"status\": status",
 		"chat_send_result",
 	}
 	for _, token := range want {

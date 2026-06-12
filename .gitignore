@@ -132,3 +132,8 @@ scripts/out/
 # stores the published notes. They are not a build artifact and must never be
 # committed to the repo root. See the hermes-release skill.
 RELEASE_v*.md
+
+# Local dogfood/evidence artifacts should live outside the repo by default
+# (see HERMES_DOGFOOD_OUTPUT_DIR in desktop-go/scripts/dogfood-desktop.sh),
+# but ignore this path to keep accidental legacy runs from dirtying status.
+dogfood-output/

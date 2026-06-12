@@ -206,6 +206,17 @@ def _apply_mcp_compression(name: str, server_config: Dict[str, Any], level: Opti
         if "env" in backend:
             server_config["env"] = dict(backend["env"])
 
+    # mcp-compressor deliberately exposes a compact two-tool facade
+    # (get_tool_schema + invoke_tool).  If Hermes also registers generic MCP
+    # resources/prompts utility stubs for the compressor process, the advertised
+    # schema surface grows again and models may waste calls on wrapper utilities
+    # rather than the compressed backend.  Disable only those utility stubs;
+    # backend tool access still goes through the compressor tools above.
+    tool_filters = dict(server_config.get("tools") or {})
+    tool_filters.setdefault("resources", False)
+    tool_filters.setdefault("prompts", False)
+    server_config["tools"] = tool_filters
+
     server_config["compression"] = {
         "enabled": True,
         "level": compression_level,

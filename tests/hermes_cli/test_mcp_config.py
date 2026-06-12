@@ -446,6 +446,7 @@ class TestMcpAdd:
                 "@modelcontextprotocol/server-github",
             ],
             "env": {"GITHUB_TOKEN": "secret"},
+            "tools": {"resources": False, "prompts": False},
             "compression": {
                 "enabled": True,
                 "level": "medium",
@@ -503,10 +504,12 @@ class TestMcpAdd:
         assert probed_configs[0]["command"] == "uvx"
         assert probed_configs[0]["args"] == expected_args
         assert "url" not in probed_configs[0]
+        assert probed_configs[0]["tools"] == {"resources": False, "prompts": False}
 
         srv = read_raw_config()["mcp_servers"]["atlassian"]
         assert srv["command"] == "uvx"
         assert srv["args"] == expected_args
+        assert srv["tools"] == {"resources": False, "prompts": False}
         assert srv["compression"] == {
             "enabled": True,
             "level": "high",
